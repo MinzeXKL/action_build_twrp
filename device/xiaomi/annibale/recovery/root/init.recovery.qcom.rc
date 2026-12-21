@@ -1,0 +1,32 @@
+on early-init
+    mkdir /vendor 0755 root root
+    mkdir /odm 0755 root root
+    mkdir /data 0771 system system
+    mkdir /metadata 0755 root root
+    mkdir /product 0755 root root
+    mkdir /system_ext 0755 root root
+    mkdir /vendor_dlkm 0755 root root
+    mkdir /system_dlkm 0755 root root
+    mkdir /cache 0770 root system
+    mkdir /firmware 0755 root root
+
+on init
+    write /sys/class/backlight/panel0-backlight/brightness 1963
+    setprop sys.usb.configfs 1
+
+on property:ro.boot.usbcontroller=*
+    setprop sys.usb.controller ${ro.boot.usbcontroller}
+    wait /sys/bus/platform/devices/${ro.boot.usb.dwc3_msm:-a600000.ssusb}/mode
+    write /sys/bus/platform/devices/${ro.boot.usb.dwc3_msm:-a600000.ssusb}/mode peripheral
+    wait /sys/class/udc/${ro.boot.usbcontroller} 1
+
+on fs
+    wait /dev/block/platform/soc/${ro.boot.bootdevice}
+    symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
+    write /proc/sys/kernel/firmware_config/force_sysfs_fallback 1
+    wait /sys/kernel/boot_adsp/ssr
+    write /sys/kernel/boot_adsp/ssr 1
+    wait /sys/class/power_supply/battery
+
+on boot
+    setprop sys.usb.config adb

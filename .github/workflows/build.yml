@@ -1,0 +1,112 @@
+name: Build TWRP for Redmi K90 (annibale)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+    paths:
+      - "device/xiaomi/annibale/**"
+      - ".github/workflows/build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: twrp-annibale-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TWRP_MANIFEST: https://github.com/TWRP-Test/platform_manifest_twrp_aosp
+  TWRP_BRANCH: twrp-16.0
+  DEVICE: annibale
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free space (slimhub)
+        uses: rokibhasansagar/slimhub_actions@v25.42.5
+
+      - name: Maximize build space
+        uses: easimon/maximize-build-space@v10
+
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2.28
+        with:
+          create-symlink: true
+
+      - name: Setup zram
+        continue-on-error: true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y linux-modules-extra-$(uname -r) zram-tools
+          sudo modprobe zram || true
+          sudo sed -i 's/^#PERCENT=50/PERCENT=90/' /etc/default/zramswap || true
+          sudo sed -i 's/^#PRIORITY=100/PRIORITY=1000/' /etc/default/zramswap || true
+          sudo systemctl restart zramswap || true
+          free -h
+          df -h
+
+      - name: Setup environment
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          sudo apt-get update
+          sudo apt-get install -y repo
+          git config --global user.name "${{ github.actor }}"
+          git config --global user.email "${{ github.actor }}@users.noreply.github.com"
+
+      - name: Sync TWRP source
+        run: |
+          mkdir -p workspace
+          cd workspace
+          repo init -u "$TWRP_MANIFEST" -b "$TWRP_BRANCH" --depth=1
+          repo sync -j4 --force-sync --no-clone-bundle --no-tags
+
+      - name: Add device tree
+        run: |
+          mkdir -p workspace/device/xiaomi
+          cp -a device/xiaomi/annibale workspace/device/xiaomi/annibale
+
+      - name: Build TWRP
+        working-directory: workspace
+        run: |
+          source build/envsetup.sh
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export USE_CCACHE=1
+          export CCACHE_EXEC="$(command -v ccache)"
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
+          export CCACHE_MAXSIZE=5G
+          lunch twrp_annibale
+          mka recoveryimage -j"$(nproc)"
+
+      - name: Summarize image
+        working-directory: workspace
+        run: |
+          img="out/target/product/annibale/recovery.img"
+          test -f "$img"
+          ls -lh "$img"
+          sha256sum "$img" > out/target/product/annibale/recovery.img.sha256
+          if [ -f system/tools/mkbootimg/unpack_bootimg.py ]; then
+            python3 system/tools/mkbootimg/unpack_bootimg.py --boot_img "$img" \
+              > out/target/product/annibale/recovery-header.txt 2>&1 || true
+          else
+            echo "unpack_bootimg.py not found" > out/target/product/annibale/recovery-header.txt
+          fi
+          cat out/target/product/annibale/recovery-header.txt
+          cat out/target/product/annibale/recovery.img.sha256
+
+      - name: Upload recovery image
+        uses: actions/upload-artifact@v4
+        with:
+          name: twrp-annibale-${{ github.run_id }}
+          path: |
+            workspace/out/target/product/annibale/recovery.img
+            workspace/out/target/product/annibale/recovery.img.sha256
+            workspace/out/target/product/annibale/recovery-header.txt
+          if-no-files-found: error
+          retention-days: 30

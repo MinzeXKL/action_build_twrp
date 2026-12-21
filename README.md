@@ -1,50 +1,47 @@
-<h1 align="center"> 利用 Github Actions 编译 TWRP Recovery</h1>
+# Redmi K90 (annibale) TWRP — GitHub Actions
 
----
+This fork is configured to build a self-maintained TWRP recovery for the Redmi
+K90 standard edition (`2510DRK44C`, SM8750, codename `annibale`).
 
-<p align="center">
-	Use Github Action to build TWRP Recovery
-</p>
+The device tree is in [`device/xiaomi/annibale`](device/xiaomi/annibale) and
+is maintained here from the phone's own stock images. It is not a copy of a
+third-party device tree, and no prebuilt TWRP image is downloaded.
 
-<p align="center">
-	本项目是基于 <a href="https://github.com/Pinkdoge/actions_build_recovery">Pinkdoge/actions_build_recovery</a> 的二次修改（修复）版本
-</p>
+## Build
 
-<p align="center">
-	2021/07/22 Vela 编译成功
-</p>
+The workflow is [`.github/workflows/build.yml`](.github/workflows/build.yml).
+It can be started from **Actions → Build TWRP for Redmi K90 (annibale) → Run
+workflow**, or automatically by pushing to `master`.
 
-<p align="center">
-	<a href="https://imgtu.com/i/Ww62fe"><img src="https://z3.ax1x.com/2021/07/22/Ww62fe.png" alt="Vela" border="0" /></a>
-</p>
+The first build downloads and compiles the TWRP source, then uploads an
+artifact containing:
 
+- `recovery.img`
+- `recovery.img.sha256`
+- `recovery-header.txt`
 
-## 配置
+Source base: `TWRP-Test/platform_manifest_twrp_aosp`, branch `twrp-16.0`.
+Build target: `recoveryimage`.
 
-配置文件位于仓库根目录 [Config.json](config.json)
+## Device layout
 
-| 名称               | 类型    | 描述                                                         |
-| ------------------ | ------- | ------------------------------------------------------------ |
-| `twrp_url`     | String  | 编译使用的源码地址                                        |
-| `twrp_branch`  | String  | 编译使用的源码分支                                        |
-| `git_username` | String  | Git 的用户名                                            |
-| `git_email`    | String  | Git 的邮箱<sub>（Github 可使用`Github ID + Github用户名@users.noreply.github.com`）</sub> |
-| `use_own_dt`   | Boolean | 指示是否使用个人设备树<sub>（此项为 `true` 后以下三项起效）</sub>  |
-| `dt_url`           | String  | 您使用的设备树的地址<sub>（格式: `USER/REPO` ）</sub>                |
-| `dt_branch`    | String  | 您使用的设备树的分支                                         |
-| `dt_remote`        | String  | 您使用设备树的存储库<sub>（如 `github/gitlab` ）</sub>               |
-| `dt_path`      | String  | 指示设备树本地保存位置<sub>（示例 `device/huawei/kiwi` ）</sub>      |
-| `device_code`  | String  | 您将要编译机型的机型代号                                     |
-| `use_omin_head`  | Boolean  | 指示设备树的 `*.mk` 文件是否包含 `omni_` 头<sub>（例如你的 `*.mk` 文件如同 `omni_kiwi.mk` 则需开启此选项）</sub>                                     |
-| `use_repair_manifest`  | Boolean | 是否下载修复环境<sub>（注意，此项目为后面三项的前置条件。此项为 `true` 后以下四项起效） </sub>                              |
-| `fix_product`  | Boolean | 指示是否修复无法找到设备的问题                               |
-| `fix_misscom`  | Boolean | 指示是否修复缺少 `device/qcom/common` 的问题                   |
-| `fix_busybox`      | Boolean | 指示是否修复缺少 `busybox` 的问题                              |
-| `fix_branch`       | String  | 指示修复以上问题所使用的分支<sub>（你一般无需修改此项，只需要替换 `Android` 版本对应分支即可） </sub>                                 |
+- `boot_a`: kernel only, no ramdisk
+- `init_boot_a`: generic ramdisk; contains the current KernelSU LKM
+- `recovery_a`: 100 MiB dedicated recovery partition, ramdisk only
+- `vendor_boot_a`: DTB, vendor ramdisk and vendor modules
+- `super`: 13,421,772,800 bytes, Virtual A/B, group `qti_dynamic_partitions`
 
-## 开始
+The generated image is deliberately kernel-less and is intended for the
+`recovery` partition. It does not replace the boot kernel or `init_boot`.
 
-Fork 此仓库后，修改 [Config.json](config.json)，点击右上角 Star 就会开始，你可以在 [Worker](../../actions) 界面查看进度
+## First-build scope
 
-## 编译结果
-可以在 [Release](../../releases) 下载
+The first build targets a bootable recovery with display, touch, ADB and
+partition access. FBE/keymaster decryption, MTP, fastbootd and Wi-Fi are left
+for later iterations. See
+[`device/xiaomi/annibale/README.md`](device/xiaomi/annibale/README.md).
+
+## Legacy
+
+The original Omni/TWRP 8.1 `action_build_twrp` workflow was replaced because it
+requires an Ubuntu 18.04 runner and does not support this platform.
